@@ -1,0 +1,17 @@
+[component]
+name = "SigmaOS-kernelstub"
+tier = 2
+stability = "scaffold"
+language = "rust"
+license = "GPL-3.0-or-later"
+description = "Atomic ESP kernel/initrd/cmdline sync and systemd-boot entry management for SigmaOS"
+upstream = []
+
+[contract]
+provides = ["esp-kernel-sync","boot-entries" "kernelstub"]
+depends_on = ["SigmaOS-systemd-boot"]
+
+[maturity]
+status = "Scaffold"
+test_evidence = "Compiles and passes AAA unit tests"
+next_milestone = "Hardware and runtime integration"
