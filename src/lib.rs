@@ -6,6 +6,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+/// Atomic ESP kernel/initrd sync and systemd-boot entry management.
+pub mod stub;
+
+pub use stub::{
+    apply_sync, discover_kernels, plan_sync, plans_text, prune_entries, sync_all, BootEntry, Fs,
+    KernelImage, StubError, SyncPlan,
+};
+
 /// Errors raised by this component.
 #[derive(Debug, thiserror::Error)]
 pub enum ComponentError {
@@ -150,8 +158,7 @@ impl ComponentRegistry {
     /// Compute dependency-safe init order via DFS with cycle detection.
     fn init_order(&self) -> ComponentResult<Vec<String>> {
         let mut order = Vec::with_capacity(self.components.len());
-        let mut state: std::collections::BTreeMap<&str, u8> =
-            std::collections::BTreeMap::new(); // 0=unvisited 1=in-stack 2=done
+        let mut state: std::collections::BTreeMap<&str, u8> = std::collections::BTreeMap::new(); // 0=unvisited 1=in-stack 2=done
 
         fn visit<'a>(
             name: &'a str,
@@ -310,10 +317,18 @@ mod tests {
 
     impl RecordingComponent {
         fn new(tag: &'static str, log: &Rc<RefCell<Vec<String>>>) -> Self {
-            Self { log: log.clone(), tag, fail_init: false }
+            Self {
+                log: log.clone(),
+                tag,
+                fail_init: false,
+            }
         }
         fn failing(tag: &'static str, log: &Rc<RefCell<Vec<String>>>) -> Self {
-            Self { log: log.clone(), tag, fail_init: true }
+            Self {
+                log: log.clone(),
+                tag,
+                fail_init: true,
+            }
         }
     }
 
@@ -343,8 +358,14 @@ mod tests {
         // ordering comes from declarations, not registration sequence.
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut reg = ComponentRegistry::new();
-        reg.register("consumer", &["provider"], RecordingComponent::new("consumer", &log)).unwrap();
-        reg.register("provider", &[], RecordingComponent::new("provider", &log)).unwrap();
+        reg.register(
+            "consumer",
+            &["provider"],
+            RecordingComponent::new("consumer", &log),
+        )
+        .unwrap();
+        reg.register("provider", &[], RecordingComponent::new("provider", &log))
+            .unwrap();
 
         // Act
         reg.init_all().unwrap();
@@ -361,8 +382,10 @@ mod tests {
         // Arrange
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut reg = ComponentRegistry::new();
-        reg.register("a", &[], RecordingComponent::new("a", &log)).unwrap();
-        reg.register("b", &["a"], RecordingComponent::new("b", &log)).unwrap();
+        reg.register("a", &[], RecordingComponent::new("a", &log))
+            .unwrap();
+        reg.register("b", &["a"], RecordingComponent::new("b", &log))
+            .unwrap();
         reg.init_all().unwrap();
         log.borrow_mut().clear();
 
@@ -381,7 +404,8 @@ mod tests {
         // Arrange
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut reg = ComponentRegistry::new();
-        reg.register("app", &["ghost"], RecordingComponent::new("app", &log)).unwrap();
+        reg.register("app", &["ghost"], RecordingComponent::new("app", &log))
+            .unwrap();
 
         // Act
         let res = reg.init_all();
@@ -395,8 +419,10 @@ mod tests {
         // Arrange
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut reg = ComponentRegistry::new();
-        reg.register("x", &["y"], RecordingComponent::new("x", &log)).unwrap();
-        reg.register("y", &["x"], RecordingComponent::new("y", &log)).unwrap();
+        reg.register("x", &["y"], RecordingComponent::new("x", &log))
+            .unwrap();
+        reg.register("y", &["x"], RecordingComponent::new("y", &log))
+            .unwrap();
 
         // Act
         let res = reg.init_all();
@@ -410,7 +436,8 @@ mod tests {
         // Arrange
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut reg = ComponentRegistry::new();
-        reg.register("dup", &[], RecordingComponent::new("dup", &log)).unwrap();
+        reg.register("dup", &[], RecordingComponent::new("dup", &log))
+            .unwrap();
 
         // Act
         let res = reg.register("dup", &[], RecordingComponent::new("dup2", &log));
@@ -425,8 +452,14 @@ mod tests {
         // shut down so the fleet is not left half-ready.
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut reg = ComponentRegistry::new();
-        reg.register("provider", &[], RecordingComponent::new("provider", &log)).unwrap();
-        reg.register("consumer", &["provider"], RecordingComponent::failing("consumer", &log)).unwrap();
+        reg.register("provider", &[], RecordingComponent::new("provider", &log))
+            .unwrap();
+        reg.register(
+            "consumer",
+            &["provider"],
+            RecordingComponent::failing("consumer", &log),
+        )
+        .unwrap();
 
         // Act
         let res = reg.init_all();

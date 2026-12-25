@@ -8,10 +8,10 @@ description = "Atomic ESP kernel/initrd/cmdline sync and systemd-boot entry mana
 upstream = []
 
 [contract]
-provides = ["esp-kernel-sync","boot-entries" "kernelstub"]
+provides = ["esp-kernel-sync", "boot-entries", "kernelstub"]
 depends_on = ["SigmaOS-systemd-boot"]
 
 [maturity]
-status = "Scaffold"
-test_evidence = "Compiles and passes AAA unit tests"
-next_milestone = "Hardware and runtime integration"
+status = "Beta"
+test_evidence = "10 AAA tests (discover/plan/apply/prune/dry-run/entry roundtrip on fixture ESP); fmt/clippy clean; CLI smoke-tested end-to-end"
+next_milestone = "loader.conf default/timeout management, UKI (unified kernel image) support, BLS Type #2 entries, snapper-style boot snapshot retention"
