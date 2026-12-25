@@ -37,8 +37,7 @@ Use this skill whenever modifying `SigmaOS-kernelstub` code, tests, manifests, o
   (unified kernel image) support, BLS Type #2 entries, snapper-style
   boot snapshot retention.
 - **CI Workflows:** see `.github/workflows/component-ci.yml`
-- **Git State:** `main`, committed locally (GitHub publication pending
-  repo-create rate limit).
+- **Git State:** `main`, pushed to origin (public repo live).
 
 ## 3. Rules & Guidelines
 
