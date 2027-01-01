@@ -89,7 +89,7 @@ Section: utils
 Priority: optional
 Depends: libc6
 Description: SigmaOS component: SigmaOS-kernelstub
- SigmaOS component: SigmaOS-kernelstub
+ SigmaOS component: SigmaOS component: SigmaOS-kernelstub
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
