@@ -18,7 +18,7 @@
 
 ## Gaps to Fill for Full Debian Distribution Parity
 
-- [x] **Clean-room `piuparts` & `autopkgtest` (DEP-8):** Added `debian/tests/control` (DEP-8 `Tests: smoke Depends: sigmaos-kernelstub`) and `debian/tests/smoke` (checks: binary present, `--help`/`--version` exit 0, `sync --dry-run` with mock kernel exits 0, `entries` with empty ESP exits 0, `--json sync --dry-run` emits JSON). Smoke verified locally.
+- [ ] **Clean-room `piuparts` & `autopkgtest` (DEP-8):** Verify install -> upgrade -> purge lifecycle in a clean `debian:trixie` chroot (`piuparts`) and add `debian/tests/control` smoke tests.
 - [ ] **Reproducible build & multiarch parity:** Verify deterministic output with pinned `SOURCE_DATE_EPOCH` and cross-build parity for both `amd64` and `arm64`.
 
 ## References
