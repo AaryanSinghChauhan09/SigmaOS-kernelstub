@@ -10,8 +10,8 @@
 pub mod stub;
 
 pub use stub::{
-    apply_sync, discover_kernels, plan_sync, plans_text, prune_entries, sync_all, BootEntry, Fs,
-    KernelImage, StubError, SyncPlan,
+    apply_sync, discover_kernels, plan_sync, plans_text, prune_entries, sync_all,
+    update_loader_conf, BootEntry, Fs, KernelImage, LoaderConf, StubError, SyncPlan,
 };
 
 /// Errors raised by this component.

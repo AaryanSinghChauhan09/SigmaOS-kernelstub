@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! SigmaOS-kernelstub — thin CLI entry point.
 //!
 //! Usage:

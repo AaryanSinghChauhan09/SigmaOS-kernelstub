@@ -368,6 +368,107 @@ pub fn plans_text(plans: &[SyncPlan]) -> String {
     s
 }
 
+/// Parsed `loader/loader.conf` — systemd-boot configuration.
+///
+/// Only the fields SigmaOS needs are managed; unknown lines are preserved
+/// verbatim so that `read → modify one field → write` is safe.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoaderConf {
+    /// Default entry id (the file basename without `.conf` extension).
+    pub default: Option<String>,
+    /// Boot menu timeout in seconds.  `None` preserves the existing value;
+    /// `Some(0)` means "auto" (boot immediately).
+    pub timeout: Option<u32>,
+    /// `console-mode` setting (`auto`, `keep`, or a number).
+    pub console_mode: Option<String>,
+    /// Verbatim unknown lines, preserved on round-trip.
+    pub extra_lines: Vec<String>,
+}
+
+impl LoaderConf {
+    /// Parse `loader.conf` text, preserving unknown lines.
+    pub fn parse(text: &str) -> Self {
+        let mut cfg = LoaderConf::default();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                cfg.extra_lines.push(line.to_string());
+                continue;
+            }
+            let (key, value) = match line.split_once(|c: char| c.is_whitespace()) {
+                Some((k, v)) => (k.trim(), v.trim()),
+                None => {
+                    cfg.extra_lines.push(line.to_string());
+                    continue;
+                }
+            };
+            match key {
+                "default" => cfg.default = Some(value.to_string()),
+                "timeout" => cfg.timeout = value.parse().ok(),
+                "console-mode" => cfg.console_mode = Some(value.to_string()),
+                _ => cfg.extra_lines.push(line.to_string()),
+            }
+        }
+        cfg
+    }
+
+    /// Render to `loader.conf` text.  Known fields are written first in a
+    /// deterministic order; unknown lines follow.
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        if let Some(ref d) = self.default {
+            out.push_str(&format!("default {d}\n"));
+        }
+        if let Some(t) = self.timeout {
+            out.push_str(&format!("timeout {t}\n"));
+        }
+        if let Some(ref cm) = self.console_mode {
+            out.push_str(&format!("console-mode {cm}\n"));
+        }
+        for line in &self.extra_lines {
+            if !line.is_empty() {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        out
+    }
+}
+
+/// Read, optionally update, and write back `loader/loader.conf` on the ESP.
+///
+/// Only the fields supplied in `update` are changed; `None` fields are left
+/// unchanged from the existing file.  If the file does not exist an empty
+/// `LoaderConf` is used as the base.
+///
+/// Returns the resulting `LoaderConf` for inspection / logging.
+pub fn update_loader_conf(
+    fs: &Fs,
+    default: Option<&str>,
+    timeout: Option<u32>,
+    console_mode: Option<&str>,
+    dry_run: bool,
+) -> Result<LoaderConf, StubError> {
+    let rel = "loader/loader.conf";
+    let mut cfg = match fs.read(rel) {
+        Some(text) => LoaderConf::parse(&text),
+        None => LoaderConf::default(),
+    };
+    if let Some(d) = default {
+        cfg.default = Some(d.to_string());
+    }
+    if let Some(t) = timeout {
+        cfg.timeout = Some(t);
+    }
+    if let Some(cm) = console_mode {
+        cfg.console_mode = Some(cm.to_string());
+    }
+    if !dry_run {
+        fs.write(rel, cfg.render().as_bytes())?;
+    }
+    Ok(cfg)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -571,5 +672,132 @@ mod tests {
         assert!(t.contains("kernel -> EFI/Linux/"));
         assert!(t.contains("initrd -> EFI/Linux/"));
         assert!(t.contains("entry  -> loader/entries/"));
+    }
+
+    // --- LoaderConf tests ---
+
+    #[test]
+    fn loader_conf_parse_empty_aaa() {
+        // Arrange
+        let text = "";
+        // Act
+        let cfg = LoaderConf::parse(text);
+        // Assert
+        assert_eq!(cfg, LoaderConf::default());
+    }
+
+    #[test]
+    fn loader_conf_parse_known_fields_aaa() {
+        // Arrange
+        let text = "default sigmaos-6.12.1\ntimeout 5\nconsole-mode auto\n";
+        // Act
+        let cfg = LoaderConf::parse(text);
+        // Assert
+        assert_eq!(cfg.default.as_deref(), Some("sigmaos-6.12.1"));
+        assert_eq!(cfg.timeout, Some(5));
+        assert_eq!(cfg.console_mode.as_deref(), Some("auto"));
+    }
+
+    #[test]
+    fn loader_conf_parse_preserves_unknown_lines_aaa() {
+        // Arrange
+        let text = "editor yes\ndefault foo\ntimeout 3\n";
+        // Act
+        let cfg = LoaderConf::parse(text);
+        // Assert — unknown line preserved
+        assert!(cfg.extra_lines.contains(&"editor yes".to_string()));
+        assert_eq!(cfg.default.as_deref(), Some("foo"));
+    }
+
+    #[test]
+    fn loader_conf_render_roundtrip_aaa() {
+        // Arrange
+        let original = "default sigmaos-6.12.1\ntimeout 5\nconsole-mode auto\n";
+        // Act
+        let cfg = LoaderConf::parse(original);
+        let rendered = cfg.render();
+        // Assert — round-trip preserves all known fields
+        assert!(rendered.contains("default sigmaos-6.12.1\n"));
+        assert!(rendered.contains("timeout 5\n"));
+        assert!(rendered.contains("console-mode auto\n"));
+    }
+
+    #[test]
+    fn update_loader_conf_creates_file_when_absent_aaa() {
+        // Arrange: an ESP with no existing loader.conf
+        let dir = std::env::temp_dir().join(format!(
+            "sigstub-lc1-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = stdfs::remove_dir_all(&dir);
+        let fs = Fs::at(dir.clone());
+        // Act
+        let cfg = update_loader_conf(&fs, Some("sigmaos-6.12.1"), Some(5), None, false).unwrap();
+        // Assert
+        assert_eq!(cfg.default.as_deref(), Some("sigmaos-6.12.1"));
+        assert_eq!(cfg.timeout, Some(5));
+        assert!(fs.exists("loader/loader.conf"));
+        let written = fs.read("loader/loader.conf").unwrap();
+        assert!(written.contains("default sigmaos-6.12.1"));
+        let _ = stdfs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_loader_conf_dry_run_does_not_write_aaa() {
+        // Arrange: an ESP with no existing loader.conf
+        let dir = std::env::temp_dir().join(format!(
+            "sigstub-lc2-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = stdfs::remove_dir_all(&dir);
+        let fs = Fs::at(dir.clone());
+        // Act
+        update_loader_conf(&fs, Some("sigmaos-6.12.1"), Some(3), None, true).unwrap();
+        // Assert — dry run: file not written
+        assert!(
+            !fs.exists("loader/loader.conf"),
+            "dry-run must not write loader.conf"
+        );
+        let _ = stdfs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_loader_conf_partial_update_preserves_other_fields_aaa() {
+        // Arrange: an ESP with an existing loader.conf
+        let dir = std::env::temp_dir().join(format!(
+            "sigstub-lc3-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = stdfs::remove_dir_all(&dir);
+        let fs = Fs::at(dir.clone());
+        stdfs::create_dir_all(dir.join("loader")).unwrap();
+        stdfs::write(
+            dir.join("loader/loader.conf"),
+            b"default old-entry\ntimeout 10\nconsole-mode keep\n",
+        )
+        .unwrap();
+        // Act: update only the default, leave timeout and console-mode alone
+        let cfg = update_loader_conf(&fs, Some("new-entry"), None, None, false).unwrap();
+        // Assert
+        assert_eq!(cfg.default.as_deref(), Some("new-entry"));
+        assert_eq!(cfg.timeout, Some(10), "timeout must be preserved");
+        assert_eq!(
+            cfg.console_mode.as_deref(),
+            Some("keep"),
+            "console-mode must be preserved"
+        );
+        let _ = stdfs::remove_dir_all(&dir);
     }
 }
