@@ -1,6 +1,7 @@
 ## SigmaOS-kernelstub
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-kernelstub — Development Plan
 - [KERNELSTUB_Wiki](KERNELSTUB_Wiki.md) — SigmaOS-kernelstub Component Wiki
 - [kernelstub_Wiki](kernelstub_Wiki.md) — SigmaOS-kernelstub — Architecture & Maintenance Guide
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-kernelstub — Regression Matrix
