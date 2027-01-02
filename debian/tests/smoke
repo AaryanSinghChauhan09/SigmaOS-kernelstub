@@ -1,0 +1,60 @@
+#!/bin/sh
+# DEP-8 smoke test for sigmaos-kernelstub.
+# Verifies binary is installed, --help and --version exit 0, and that
+# dry-run sync and entries subcommands exit 0 with a fake ESP directory.
+set -eu
+
+BINARY=sigmaos-kernelstub
+
+# Try dash variant first, fall back to underscore (Cargo naming).
+if ! command -v "$BINARY" >/dev/null 2>&1; then
+    BINARY=sigmaos_kernelstub
+fi
+
+if ! command -v "$BINARY" >/dev/null 2>&1; then
+    echo "FAIL: sigmaos-kernelstub / sigmaos_kernelstub not found in PATH" >&2
+    exit 1
+fi
+
+# --help must print to stdout and exit 0.
+out=$("$BINARY" --help 2>/dev/null)
+echo "$out" | grep -q "sigmaos-kernelstub" || {
+    echo "FAIL: --help output missing binary name" >&2; exit 1; }
+
+# --version must exit 0.
+"$BINARY" --version >/dev/null 2>&1 || {
+    echo "FAIL: --version exited non-zero" >&2; exit 1; }
+
+# Dry-run sync against a temp fake ESP and a temp modules dir must exit 0.
+# Create a mock kernel version directory so the sync finds at least one kernel.
+TMPESP=$(mktemp -d)
+TMPMOD=$(mktemp -d)
+mkdir -p "$TMPMOD/6.1.0-sigmaos-smoke"
+echo "mock kernel" > "$TMPMOD/6.1.0-sigmaos-smoke/vmlinuz"
+"$BINARY" sync --esp "$TMPESP" --modules "$TMPMOD" --dry-run >/dev/null 2>&1 || {
+    echo "FAIL: sync --dry-run exited non-zero" >&2
+    rm -rf "$TMPESP" "$TMPMOD"
+    exit 1
+}
+rm -rf "$TMPESP" "$TMPMOD"
+
+# entries against a temp fake ESP must exit 0.
+TMPESP=$(mktemp -d)
+"$BINARY" entries --esp "$TMPESP" >/dev/null 2>&1 || {
+    echo "FAIL: entries exited non-zero" >&2
+    rm -rf "$TMPESP"
+    exit 1
+}
+rm -rf "$TMPESP"
+
+# --json sync --dry-run must produce JSON output.
+TMPESP=$(mktemp -d)
+TMPMOD=$(mktemp -d)
+mkdir -p "$TMPMOD/6.1.0-sigmaos-smoke"
+echo "mock kernel" > "$TMPMOD/6.1.0-sigmaos-smoke/vmlinuz"
+out=$("$BINARY" --json sync --esp "$TMPESP" --modules "$TMPMOD" --dry-run 2>/dev/null)
+rm -rf "$TMPESP" "$TMPMOD"
+echo "$out" | grep -q "^\[" || echo "$out" | grep -q "^{" || {
+    echo "FAIL: --json sync --dry-run did not emit JSON" >&2; exit 1; }
+
+echo "OK: all sigmaos-kernelstub smoke tests passed"
